@@ -140,6 +140,20 @@ This is a public demo deployment:
 
 ## Verify a deployment
 
+Run the repeatable smoke test. It creates a temporary document and deletes it
+on exit:
+
+```bash
+./scripts/smoke-test-render.sh
+```
+
+It checks health, login, document CRUD, version history and restore, sharing,
+recovery, CORS, WebSocket auth and origin rules, SPA routing, security headers,
+and the production bundle's API URLs. Override `API_BASE_URL`, `WEB_BASE_URL`,
+`DEMO_EMAIL`, or `DEMO_PASSWORD` to test another deployment.
+
+For individual checks:
+
 ```bash
 API=https://vimansha-collab-api.onrender.com
 
