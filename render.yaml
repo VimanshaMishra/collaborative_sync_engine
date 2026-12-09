@@ -76,7 +76,7 @@ services:
         value: "true"
       - key: FRONTEND_URL
         fromService:
-          type: static
+          type: web
           name: vimansha-collab-web
           envVarKey: RENDER_EXTERNAL_URL
       # The static frontend is on *.onrender.com, so allow that and local dev
