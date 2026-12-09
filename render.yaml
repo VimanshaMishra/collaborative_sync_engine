@@ -23,7 +23,6 @@ services:
     region: oregon
     healthCheckPath: /actuator/health/readiness
     autoDeployTrigger: commit
-    maxShutdownDelaySeconds: 60
     envVars:
       - key: NODE_ID
         value: vimansha-collab-api
