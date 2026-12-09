@@ -1,0 +1,10 @@
+# Local/offline image build. The standard Dockerfile builds from source and is
+# used by CI; this variant packages an already-built JAR so the Compose stack can
+# start when Maven Central is slow or unavailable inside the Docker build.
+FROM eclipse-temurin:21-jre-alpine
+RUN addgroup -S collab && adduser -S collab -G collab
+WORKDIR /app
+COPY target/*.jar /app/app.jar
+USER collab
+EXPOSE 8080
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-XX:+ExitOnOutOfMemoryError", "-jar", "/app/app.jar"]

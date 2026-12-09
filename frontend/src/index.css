@@ -1,0 +1,201 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-ink-50 text-ink-900 antialiased dark:bg-ink-950 dark:text-ink-100;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(148 163 184 / 0.5) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: rgb(148 163 184 / 0.45);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-ink-200/80 bg-white shadow-sm dark:border-ink-800 dark:bg-ink-900;
+  }
+
+  .input {
+    @apply w-full rounded-xl border border-ink-200 bg-white px-3.5 py-2.5 text-sm text-ink-900 shadow-sm outline-none transition placeholder:text-ink-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 dark:border-ink-700 dark:bg-ink-950 dark:text-ink-100 dark:placeholder:text-ink-500;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium transition focus:outline-none focus-visible:ring-4 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply btn bg-indigo-600 text-white shadow-sm hover:bg-indigo-500 focus-visible:ring-indigo-500/25;
+  }
+
+  .btn-secondary {
+    @apply btn border border-ink-200 bg-white text-ink-700 hover:bg-ink-50 focus-visible:ring-ink-300/40 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-200 dark:hover:bg-ink-800;
+  }
+
+  .btn-ghost {
+    @apply btn text-ink-600 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800;
+  }
+
+  .btn-danger {
+    @apply btn bg-rose-600 text-white hover:bg-rose-500 focus-visible:ring-rose-500/25;
+  }
+
+  .label {
+    @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink-500 dark:text-ink-400;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide;
+  }
+}
+
+/* ---------- Quill theme integration ---------- */
+
+.editor-shell .ql-toolbar.ql-snow {
+  @apply rounded-t-2xl border-0 border-b border-ink-200 bg-ink-50/70 px-3 py-2 dark:border-ink-800 dark:bg-ink-900;
+}
+
+.editor-shell .ql-container.ql-snow {
+  @apply rounded-b-2xl border-0 font-serif text-[17px] leading-relaxed;
+}
+
+.editor-shell .ql-editor {
+  @apply min-h-[52vh] px-10 py-8 text-ink-900 dark:text-ink-100;
+}
+
+.editor-shell .ql-editor.ql-blank::before {
+  @apply font-sans text-ink-400 dark:text-ink-500;
+  left: 2.5rem;
+  right: 2.5rem;
+}
+
+.editor-shell .ql-editor h1 {
+  @apply mb-3 mt-2 font-sans text-3xl font-bold tracking-tight;
+}
+
+.editor-shell .ql-editor h2 {
+  @apply mb-2 mt-6 font-sans text-xl font-semibold tracking-tight;
+}
+
+.editor-shell .ql-editor h3 {
+  @apply mb-2 mt-4 font-sans text-lg font-semibold;
+}
+
+.editor-shell .ql-editor p {
+  @apply mb-2;
+}
+
+.editor-shell .ql-editor blockquote {
+  @apply my-4 border-l-4 border-indigo-300 pl-4 italic text-ink-600 dark:border-indigo-700 dark:text-ink-300;
+}
+
+.editor-shell .ql-editor pre.ql-syntax {
+  @apply rounded-xl bg-ink-950 p-4 font-mono text-sm text-ink-100;
+}
+
+.editor-shell .ql-snow .ql-stroke {
+  stroke: rgb(100 116 139);
+}
+
+.dark .editor-shell .ql-snow .ql-stroke {
+  stroke: rgb(148 163 184);
+}
+
+.editor-shell .ql-snow .ql-fill {
+  fill: rgb(100 116 139);
+}
+
+.dark .editor-shell .ql-snow .ql-fill {
+  fill: rgb(148 163 184);
+}
+
+.editor-shell .ql-snow .ql-picker {
+  color: rgb(100 116 139);
+}
+
+.dark .editor-shell .ql-snow .ql-picker {
+  color: rgb(148 163 184);
+}
+
+.dark .editor-shell .ql-snow .ql-picker-options {
+  @apply border-ink-700 bg-ink-900;
+}
+
+.dark .editor-shell .ql-snow .ql-picker-item:hover {
+  color: rgb(226 232 240);
+}
+
+.editor-shell .ql-snow.ql-toolbar button:hover .ql-stroke,
+.editor-shell .ql-snow.ql-toolbar button.ql-active .ql-stroke {
+  stroke: rgb(79 70 229);
+}
+
+.dark .editor-shell .ql-snow.ql-toolbar button:hover .ql-stroke,
+.dark .editor-shell .ql-snow.ql-toolbar button.ql-active .ql-stroke {
+  stroke: rgb(165 180 252);
+}
+
+/* Read-only previews should not look disabled. */
+.editor-readonly .ql-editor {
+  @apply min-h-[220px] px-6 py-5 text-[15px];
+}
+
+.hide-toolbar .ql-toolbar {
+  display: none;
+}
+
+.hide-toolbar .ql-container.ql-snow {
+  @apply rounded-2xl border border-ink-200 dark:border-ink-800;
+}
+
+/* Remote caret overlay */
+.caret-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.remote-caret {
+  position: absolute;
+  width: 2px;
+  border-radius: 1px;
+  transition: left 80ms linear, top 80ms linear;
+}
+
+.remote-caret-label {
+  position: absolute;
+  top: -1.35rem;
+  left: -1px;
+  white-space: nowrap;
+  border-radius: 4px 4px 4px 0;
+  padding: 1px 5px;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  color: #fff;
+  opacity: 0.95;
+}

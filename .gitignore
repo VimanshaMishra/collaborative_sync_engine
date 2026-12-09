@@ -1,0 +1,35 @@
+# Compiled output
+build/
+out/
+*.class
+
+# Java / Maven
+backend/target/
+*.log
+
+# Node / frontend
+frontend/node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+npm-debug.log*
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Load-test output (keep the directory documentation, ignore generated files)
+loadtest/results/*
+!loadtest/results/README.md
+!loadtest/results/.gitkeep
+
+# IDE / editor
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# OS
+.DS_Store

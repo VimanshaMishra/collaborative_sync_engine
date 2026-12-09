@@ -1,0 +1,32 @@
+# Local image override for machines where the full multi-stage builds cannot
+# reach Maven Central / npm reliably. Build the artifacts first:
+#
+#   (cd backend && ./mvnw -q -DskipTests package)
+#   (cd frontend && npm ci && npm run build)
+#
+# Then:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d
+#
+# The standard docker-compose.yml remains the source-of-truth topology and is
+# what CI builds from source.
+services:
+  backend-1:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prebuilt
+
+  backend-2:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prebuilt
+
+  backend-3:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prebuilt
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prebuilt

@@ -1,0 +1,60 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: collab
+
+resources:
+  - namespace.yaml
+  - secret.yaml
+  - configmap.yaml
+  - postgres.yaml
+  - redis.yaml
+  - kafka.yaml
+  - backend.yaml
+  - gateway.yaml
+  - frontend.yaml
+  - ingress.yaml
+  - prometheus.yaml
+  - grafana.yaml
+
+# Generated ConfigMaps keep the large Grafana dashboard and the nginx /
+# Prometheus configuration out of hand-escaped YAML. Run:
+#   kubectl apply -k k8s
+# Stable names are used so the pod volume references above stay readable.
+configMapGenerator:
+  - name: gateway-config
+    files:
+      - default.conf=gateway-nginx.conf
+    options:
+      disableNameSuffixHash: true
+  - name: prometheus-config
+    files:
+      - prometheus.yml=prometheus/prometheus.yml
+    options:
+      disableNameSuffixHash: true
+  - name: grafana-datasources
+    files:
+      - prometheus.yml=grafana/provisioning/datasources/prometheus.yml
+    options:
+      disableNameSuffixHash: true
+  - name: grafana-dashboard-provider
+    files:
+      - dashboards.yml=grafana/provisioning/dashboards/dashboards.yml
+    options:
+      disableNameSuffixHash: true
+  - name: grafana-dashboards
+    files:
+      - collab-dashboard.json=grafana/dashboards/collab-dashboard.json
+    options:
+      disableNameSuffixHash: true
+
+# Replace the placeholder image names before deploying. For example:
+#   kustomize edit set image ghcr.io/your-org/collab-sync-backend=ghcr.io/acme/collab-backend:1.0.0
+#   kustomize edit set image ghcr.io/your-org/collab-sync-frontend=ghcr.io/acme/collab-frontend:1.0.0
+# images:
+#   - name: ghcr.io/your-org/collab-sync-backend
+#     newName: ghcr.io/acme/collab-backend
+#     newTag: "1.0.0"
+#   - name: ghcr.io/your-org/collab-sync-frontend
+#     newName: ghcr.io/acme/collab-frontend
+#     newTag: "1.0.0"

@@ -1,0 +1,137 @@
+# Public deployment on Render.
+#
+# Architecture note: Render runs one backend node, no nginx gateway, no Kafka,
+# and no Prometheus/Grafana. PostgreSQL and Key Value (Redis) are managed by
+# Render. The React app is a static site and calls the backend over HTTPS/WSS.
+#
+# Free plan caveats (see docs/DEPLOY_RENDER.md):
+#   - The API sleeps after 15 minutes of inactivity (~1 minute cold start).
+#   - Free Postgres expires 30 days after creation.
+# To keep the deployment always-on, change the API plan to 0.5c-512mb and the
+# database plan to 0.5c-1g in the Render dashboard or in this file.
+
+previews:
+  generation: "off"
+
+services:
+  - type: web
+    name: vimansha-collab-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: oregon
+    healthCheckPath: /actuator/health/readiness
+    autoDeployTrigger: commit
+    maxShutdownDelaySeconds: 60
+    envVars:
+      - key: NODE_ID
+        value: vimansha-collab-api
+      - key: COLLAB_NODES
+        value: vimansha-collab-api
+      - key: ROUTING_ENABLED
+        value: "false"
+      # Kafka is optional in this application. Without it, periodic
+      # Kafka-driven snapshots and Kafka replay are disabled; edits, presence,
+      # version history, and PostgreSQL-backed recovery still work.
+      - key: KAFKA_ENABLED
+        value: "false"
+      - key: DB_HOST
+        fromDatabase:
+          name: vimansha-collab-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: vimansha-collab-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: vimansha-collab-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: vimansha-collab-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: vimansha-collab-db
+          property: password
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: REDIS_HOST
+        fromService:
+          type: keyvalue
+          name: vimansha-collab-redis
+          property: host
+      - key: REDIS_PORT
+        fromService:
+          type: keyvalue
+          name: vimansha-collab-redis
+          property: port
+      - key: JWT_SECRET
+        generateValue: true
+      # Seeds alice/bob/carol demo accounts into an empty database. Set this to
+      # "false" for a public site where visitors should only use their own
+      # accounts.
+      - key: SEED_DEMO
+        value: "true"
+      - key: FRONTEND_URL
+        fromService:
+          type: static
+          name: vimansha-collab-web
+          envVarKey: RENDER_EXTERNAL_URL
+      # The static frontend is on *.onrender.com, so allow that and local dev
+      # origins. Tighten this to the exact frontend URL after the first deploy.
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://*.onrender.com,http://localhost:5173,http://localhost:3000
+      - key: JAVA_MAX_RAM_PERCENTAGE
+        value: "60"
+      - key: JAVA_OPTS
+        value: "-XX:+UseSerialGC -Xss512k"
+      - key: LOG_LEVEL
+        value: INFO
+
+  - type: web
+    name: vimansha-collab-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: >-
+      npm ci --no-audit --no-fund &&
+      VITE_API_BASE_URL="https://${API_HOST}/api"
+      VITE_WS_URL="wss://${API_HOST}/ws"
+      npm run build
+    staticPublishPath: ./dist
+    autoDeployTrigger: commit
+    routes:
+      # BrowserRouter routes such as /documents/:id must fall back to the SPA.
+      # Render serves real files first, so /assets/* is unaffected.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+      - key: NODE_VERSION
+        value: "22"
+      - key: API_HOST
+        fromService:
+          type: web
+          name: vimansha-collab-api
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+
+  - type: keyvalue
+    name: vimansha-collab-redis
+    plan: free
+    region: oregon
+    ipAllowList: [] # Private network only.
+    maxmemoryPolicy: noeviction
+    persistenceMode: "off"
+
+databases:
+  - name: vimansha-collab-db
+    plan: free
+    region: oregon
+    postgresMajorVersion: "16"
+    databaseName: collab
+    user: collab
+    ipAllowList: [] # Private network only.
