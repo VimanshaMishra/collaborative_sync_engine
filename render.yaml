@@ -74,15 +74,19 @@ services:
       # accounts.
       - key: SEED_DEMO
         value: "true"
+      # Invite links only. Hardcoded to avoid a Blueprint cross-service
+      # dependency on the static site; update if Render assigns a different URL.
       - key: FRONTEND_URL
-        fromService:
-          type: web
-          name: vimansha-collab-web
-          envVarKey: RENDER_EXTERNAL_URL
+        value: https://vimansha-collab-web.onrender.com
       # The static frontend is on *.onrender.com, so allow that and local dev
       # origins. Tighten this to the exact frontend URL after the first deploy.
       - key: CORS_ALLOWED_ORIGINS
         value: https://*.onrender.com,http://localhost:5173,http://localhost:3000
+      # Keep the public surface small: no Prometheus/metrics endpoints on Render.
+      - key: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+        value: health,info
+      - key: MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS
+        value: never
       - key: JAVA_MAX_RAM_PERCENTAGE
         value: "60"
       - key: JAVA_OPTS
@@ -96,8 +100,8 @@ services:
     rootDir: frontend
     buildCommand: >-
       npm ci --no-audit --no-fund &&
-      VITE_API_BASE_URL="https://${API_HOST}/api"
-      VITE_WS_URL="wss://${API_HOST}/ws"
+      VITE_API_BASE_URL="https://${API_HOST:?API_HOST is missing}/api"
+      VITE_WS_URL="wss://${API_HOST:?API_HOST is missing}/ws"
       npm run build
     staticPublishPath: ./dist
     autoDeployTrigger: commit
@@ -107,6 +111,16 @@ services:
       - type: rewrite
         source: /*
         destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
     envVars:
       - key: SKIP_INSTALL_DEPS
         value: "true"
