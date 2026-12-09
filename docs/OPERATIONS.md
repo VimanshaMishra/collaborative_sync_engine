@@ -73,7 +73,7 @@ use ISO-8601 (`PT15M`, `P7D`) unless noted.
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `SERVER_PORT` | `8080` | Backend HTTP/WebSocket port |
+| `SERVER_PORT` | `8080` | Backend HTTP/WebSocket port; falls back to `PORT` when set (Render uses 10000) |
 | `NODE_ID` | `node-1` | Unique node id; must match an entry in `COLLAB_NODES` for ring ownership |
 | `COLLAB_NODES` | `node-1,node-2,node-3` | Comma-separated ring membership |
 | `FRONTEND_URL` | `http://localhost:5173` | Used to build invite links |
@@ -85,7 +85,10 @@ use ISO-8601 (`PT15M`, `P7D`) unless noted.
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `DB_URL` | `jdbc:postgresql://localhost:5432/collab` | JDBC URL |
+| `DB_URL` | assembled from `DB_HOST`/`DB_PORT`/`DB_NAME` | Full JDBC URL; wins when set |
+| `DB_HOST` | `localhost` | Used when `DB_URL` is unset (Render exposes host/port separately) |
+| `DB_PORT` | `5432` | |
+| `DB_NAME` | `collab` | |
 | `DB_USER` | `collab` | |
 | `DB_PASSWORD` | `collab` | Change outside local development |
 | `DB_POOL_SIZE` | `20` | Hikari maximum pool size **per backend node** |

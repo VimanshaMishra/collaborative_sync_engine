@@ -7,4 +7,5 @@ WORKDIR /app
 COPY target/*.jar /app/app.jar
 USER collab
 EXPOSE 8080
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-XX:+ExitOnOutOfMemoryError", "-jar", "/app/app.jar"]
+ENV JAVA_MAX_RAM_PERCENTAGE=75
+ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS:-} -XX:MaxRAMPercentage=${JAVA_MAX_RAM_PERCENTAGE} -XX:+ExitOnOutOfMemoryError -jar /app/app.jar"]

@@ -143,7 +143,7 @@ curl -fsS "$API/actuator/health/readiness"
 curl -fsS "$API/v3/api-docs" >/dev/null
 curl -fsS -X POST "$API/api/auth/login" \
   -H 'Content-Type: application/json' \
-  -d '{"email":"alice@example.com","password":"password123"}'
+  -d '{"identifier":"alice@example.com","password":"password123"}'
 ```
 
 Then open the frontend in two browser profiles, sign in as Alice and Bob, open
