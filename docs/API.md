@@ -485,8 +485,8 @@ registry is per connection; a reconnect must join again.
 - `baseVersion` is the document version the delta was created against. It must
   be ≥1 and ≤ the current version.
 - `clientId` is a stable per-tab identifier. It is required for deterministic
-  tie-breaking of concurrent inserts and formatting conflicts. Maximum 100
-  characters.
+  tie-breaking of concurrent inserts. Maximum 100 characters. Formatting
+  conflicts use server commit order, with the later operation winning.
 - The delta must not be empty or a no-op.
 
 ### Server frames

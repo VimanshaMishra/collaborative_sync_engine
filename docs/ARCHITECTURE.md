@@ -168,8 +168,8 @@ For two concurrent deltas `A` and `B` based on the same document length:
 - **Delete vs delete:** overlapping deletions consume the same base range once;
   neither transformed operation deletes it twice.
 - **Retain vs retain:** non-conflicting formatting attributes are merged.
-  Conflicting values on the same key are resolved by the larger `clientId`
-  (deterministic last-writer-wins). A `null` attribute means "remove this
+  Conflicting values on the same key are resolved by the later operation
+  in server commit order. A `null` attribute means "remove this
   attribute".
 - Both transformed results are padded to cover the full post-insert document,
   giving the invariant `a' baseLength == b targetLength` and vice versa.
@@ -180,7 +180,7 @@ the client's `baseVersion`:
 ```text
 transformed = clientDelta
 for each accepted op in (baseVersion, currentVersion]:
-    transformed = transform(transformed, accepted, clientId, accepted.clientId)
+    transformed = transform(accepted, transformed, accepted.clientId, clientId).bPrime
 ```
 
 Then `transformed.apply(currentDocument)` produces the new authoritative state.

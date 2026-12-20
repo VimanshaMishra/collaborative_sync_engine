@@ -1,11 +1,12 @@
+import QuillDelta from 'quill-delta';
 import type { Attributes, Delta, DeltaOp } from './types';
 
 /**
  * Browser-side operational transformation.
  *
  * This is a direct port of the Java engine in `com.collab.ot` so the browser
- * and the server make identical tie-break and formatting decisions. It is pure
- * TypeScript with no Quill dependency, which makes it unit-testable in Node.
+ * and the server make identical tie-break and formatting decisions. The standalone
+ * Delta library handles document diffing without a browser DOM.
  */
 
 interface RichChar {
@@ -120,6 +121,7 @@ export function trimTrailingRetain(delta: Delta): Delta {
 
 /* ------------------------------ transformation ----------------------------- */
 
+/** A was accepted first. B wins conflicting format keys in server order. */
 export function transform(
   a: Delta,
   b: Delta,
@@ -190,14 +192,10 @@ export function transform(
     } else if ('delete' in bOp) {
       bPrime.push({ delete: consumed });
     } else {
-      const merged = mergeRetainAttributes(
-        aOp.attributes ?? {},
-        bOp.attributes ?? {},
-        aClientId,
-        bClientId,
-      );
-      aPrime.push({ retain: consumed, attributes: nonEmpty(merged) });
-      bPrime.push({ retain: consumed, attributes: nonEmpty(merged) });
+      const earlier = { ...aOp.attributes };
+      for (const key of Object.keys(bOp.attributes ?? {})) delete earlier[key];
+      aPrime.push({ retain: consumed, attributes: nonEmpty(earlier) });
+      bPrime.push({ retain: consumed, attributes: nonEmpty(bOp.attributes) });
     }
 
     aOffset += consumed;
@@ -222,28 +220,6 @@ function insertAFirst(aClientId: string | null, bClientId: string | null): boole
   if (aClientId === null) return false;
   if (bClientId === null) return true;
   return aClientId <= bClientId;
-}
-
-function mergeRetainAttributes(
-  aAttributes: Attributes,
-  bAttributes: Attributes,
-  aClientId: string | null,
-  bClientId: string | null,
-): Attributes {
-  if (Object.keys(aAttributes).length === 0 && Object.keys(bAttributes).length === 0) {
-    return {};
-  }
-  const aWinsConflicts =
-    aClientId === null || (bClientId !== null && aClientId > bClientId);
-  const merged: Attributes = { ...aAttributes };
-  for (const [key, value] of Object.entries(bAttributes)) {
-    if (!(key in merged)) {
-      merged[key] = value;
-    } else if (JSON.stringify(merged[key]) !== JSON.stringify(value) && !aWinsConflicts) {
-      merged[key] = value;
-    }
-  }
-  return merged;
 }
 
 /* --------------------------- documents and diffs --------------------------- */
@@ -323,53 +299,9 @@ export function applyChange(document: Delta, change: Delta): Delta {
   return collapse(chars);
 }
 
-/**
- * Computes a change delta from `previous` to `next` using a common prefix and
- * suffix. It is intentionally not minimal in the middle (it deletes and
- * reinserts the changed range) but it is always correct, preserves formatting
- * outside the edited range, and is cheap for human-sized edits.
- */
+/** Preserve formatting as retain patches, including null attribute removals. */
 export function diffDocs(previous: Delta, next: Delta): Delta {
-  const oldChars = expand(previous);
-  const newChars = expand(next);
-
-  let prefix = 0;
-  const maxPrefix = Math.min(oldChars.length, newChars.length);
-  while (prefix < maxPrefix && sameChar(oldChars[prefix], newChars[prefix])) {
-    prefix++;
-  }
-
-  let suffix = 0;
-  const maxSuffix = Math.min(oldChars.length - prefix, newChars.length - prefix);
-  while (
-    suffix < maxSuffix &&
-    sameChar(oldChars[oldChars.length - 1 - suffix], newChars[newChars.length - 1 - suffix])
-  ) {
-    suffix++;
-  }
-
-  const oldMiddle = oldChars.slice(prefix, oldChars.length - suffix);
-  const newMiddle = newChars.slice(prefix, newChars.length - suffix);
-
-  const ops: DeltaOp[] = [];
-  if (prefix > 0) {
-    ops.push({ retain: prefix });
-  }
-  if (oldMiddle.length > 0) {
-    ops.push({ delete: oldMiddle.length });
-  }
-  if (newMiddle.length > 0) {
-    const inserted = collapse(newMiddle);
-    ops.push(...inserted);
-  }
-  if (suffix > 0) {
-    ops.push({ retain: suffix });
-  }
-  return normalize(ops);
-}
-
-function sameChar(a: RichChar, b: RichChar): boolean {
-  return a.ch === b.ch && attrsEqual(a.attributes, b.attributes);
+  return new QuillDelta(previous).diff(new QuillDelta(next)).ops as Delta;
 }
 
 /** Converts a plain string to a document delta ending with a newline. */

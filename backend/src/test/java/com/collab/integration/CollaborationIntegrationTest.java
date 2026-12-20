@@ -248,6 +248,25 @@ class CollaborationIntegrationTest {
         assertThat(text).isEqualTo("recover me!?\n");
     }
 
+    @Test
+    void recoveryChecksIndependentSnapshotAtSameVersion() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        AuthResponse owner = register("snapshot" + suffix + "@example.com", "snapshot" + suffix);
+        var userId = owner.user().id();
+        var id = documentService.create(userId,
+                new CreateDocumentRequest("Snapshot", Delta.insert("original\n"))).id();
+        Document stored = documentRepository.findById(id).orElseThrow();
+        stored.setContent(objectMapper.writeValueAsString(Delta.insert("damaged\n")));
+        documentRepository.save(stored);
+
+        RecoveryReport preview = recoveryService.preview(userId, id);
+        assertThat(preview.source()).isEqualTo("SNAPSHOT");
+        assertThat(preview.matchesCurrent()).isFalse();
+        assertThat(recoveryService.repair(userId, id).repaired()).isTrue();
+        assertThat(documentService.get(userId, id).content().ops().getFirst().text()).isEqualTo("original\n");
+        assertThat(recoveryService.preview(userId, id).matchesCurrent()).isTrue();
+    }
+
     private AuthResponse register(String email, String username) {
         return rest.postForObject("/api/auth/register",
                 new RegisterRequest(email, username, username, "password123"),

@@ -52,14 +52,14 @@ describe('client-side operational transformation', () => {
     const italic: Delta = [{ retain: 4, attributes: { italic: true } }];
 
     const merged = transform(bold, italic, 'alice', 'bob', docLength(base));
-    expect(merged.aPrime[0]).toMatchObject({ retain: 4, attributes: { bold: true, italic: true } });
-    expect(merged.bPrime[0]).toMatchObject({ retain: 4, attributes: { bold: true, italic: true } });
+    expect(applyChange(applyChange(base, italic), merged.aPrime)[0]).toMatchObject({ attributes: { bold: true, italic: true } });
+    expect(applyChange(applyChange(base, bold), merged.bPrime)[0]).toMatchObject({ attributes: { bold: true, italic: true } });
 
     const boldOn: Delta = [{ retain: 4, attributes: { bold: true } }];
     const boldOff: Delta = [{ retain: 4, attributes: { bold: false } }];
-    const conflict = transform(boldOn, boldOff, 'alice', 'bob', docLength(base));
-    // The lexicographically larger client id wins conflicting attribute values.
-    expect(conflict.aPrime[0]).toMatchObject({ attributes: { bold: false } });
+    const conflict = transform(boldOn, boldOff, 'z', 'a', docLength(base));
+    // The later writer wins even when the first client has a larger id.
+    expect(isNoOp(conflict.aPrime)).toBe(true);
     expect(conflict.bPrime[0]).toMatchObject({ attributes: { bold: false } });
   });
 
@@ -157,7 +157,8 @@ describe('document diffing', () => {
 
     const change = diffDocs(previous, next);
 
-    expect(isNoOp(change)).toBe(false);
+    expect(change).toEqual([{retain: 10, attributes: {italic: true}}]);
+    expect(diffDocs(next, previous)).toEqual([{retain: 10, attributes: {italic: null}}]);
     expect(applyChange(previous, change)).toEqual(next);
   });
 });

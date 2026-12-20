@@ -115,17 +115,20 @@ public class RecoveryService {
         long currentVersion = document.getVersion();
         RichTextDocument current = RichTextDocument.fromDelta(parse(document.getContent()));
 
-        Optional<DocumentSnapshot> snapshot = snapshotRepository.findTopByDocumentIdOrderByVersionDesc(documentId);
+        Optional<DocumentSnapshot> snapshot = snapshotRepository
+                .findTopByDocumentIdAndVersionLessThanEqualOrderByVersionDesc(documentId, currentVersion);
         if (snapshot.isEmpty()) {
             return new Recovered(current, currentVersion, 0L, currentVersion, "DATABASE_CURRENT", 0);
         }
         DocumentSnapshot baseSnapshot = snapshot.get();
-        if (baseSnapshot.getVersion() >= currentVersion) {
-            return new Recovered(current, currentVersion, baseSnapshot.getVersion(),
+        RichTextDocument base = RichTextDocument.fromDelta(parse(baseSnapshot.getContent()));
+        if (baseSnapshot.getVersion() == currentVersion) {
+            // Validate the stored state against the independent snapshot even
+            // when there are no newer events to replay.
+            return new Recovered(base, currentVersion, baseSnapshot.getVersion(),
                     currentVersion, "SNAPSHOT", 0);
         }
 
-        RichTextDocument base = RichTextDocument.fromDelta(parse(baseSnapshot.getContent()));
         try {
             List<DocumentReplay.Event> kafkaEvents = kafkaReplayService
                     .replay(documentId, baseSnapshot.getVersion()).stream()

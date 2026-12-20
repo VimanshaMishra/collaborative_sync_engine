@@ -142,11 +142,11 @@ public class OperationService {
         for (DocumentOperation accepted : staleOperations) {
             Delta acceptedDelta = parse(accepted.getTransformedJson());
             transformed = transformation.transform(
-                    transformed,
                     acceptedDelta,
-                    command.clientId(),
+                    transformed,
                     accepted.getClientId(),
-                    accepted.getBaseLength()).aPrime();
+                    command.clientId(),
+                    accepted.getBaseLength()).bPrime();
         }
 
         if (transformed.baseLength() > current.length()) {

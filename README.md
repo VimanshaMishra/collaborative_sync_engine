@@ -9,15 +9,11 @@ The project runs as a multi-node Spring Boot cluster behind nginx, with a React 
 Quill frontend, PostgreSQL, Redis, Kafka (KRaft), Prometheus, and Grafana. Docker
 Compose and Kubernetes deployments are included.
 
-> **Verification status:** the full Docker Compose stack was executed locally on
-> 2026-11-30 through Colima: all 10 services came up and every service with a
-> healthcheck reported healthy, and login, document APIs, STOMP editing,
-> cross-instance presence/cursors, OT convergence, idempotency, version
-> history/restore, recovery, and Prometheus/Grafana were exercised against the
-> running stack. Backend unit/OT tests (45), frontend tests, and the production
-> frontend build pass. Kubernetes manifests and k6 load tests have **not** been
-> executed because `kubectl` and `k6` are not installed; no benchmark numbers are
-> claimed. See [Verification](#verification).
+> **Local verification** — All 10 Compose services started on Colima. Maven
+> ran 47 tests including four integration tests, and Vitest ran 11 tests.
+> The three-node smoke test checks editing, roles, history and recovery.
+> Kubernetes manifests passed schema validation. A five-user k6 run is
+> described under [Verification](#verification).
 
 ## Highlights
 
@@ -219,17 +215,18 @@ The backend needs PostgreSQL, Redis, and Kafka. The quickest way to provide just
 the dependencies is:
 
 ```bash
-docker compose up -d postgres redis kafka
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait postgres redis kafka
 ```
 
 Run the backend with the Maven wrapper (no global Maven required):
 
 ```bash
 cd backend
-./mvnw spring-boot:run
+COLLAB_NODES=node-1 ./mvnw spring-boot:run
 ```
 
-Defaults point at `localhost:5432`, `localhost:6379`, and `localhost:9092`;
+The dev override publishes dependencies only on loopback and adds a Kafka
+listener with a host-reachable advertised address. Defaults point at `localhost:5432`, `localhost:6379`, and `localhost:9092`;
 Flyway creates the schema, and the demo seeder runs on an empty database. The
 backend listens on `http://localhost:8080`.
 
@@ -269,44 +266,47 @@ npm run build
 and is skipped automatically when Docker is unavailable.
 
 On macOS with Colima, point Testcontainers at the Colima socket and pass the
-daemon's API version as system properties (docker-java otherwise defaults to
+daemon's API version as a system property (docker-java otherwise defaults to
 API 1.32, which current Docker releases reject):
 
 ```bash
 cd backend
-TESTCONTAINERS_RYUK_DISABLED=true ./mvnw \
-  -Dtest=CollaborationIntegrationTest \
-  -Ddocker.host=unix://$HOME/.colima/default/docker.sock \
+DOCKER_HOST="unix://$HOME/.colima/default/docker.sock" \
+  TESTCONTAINERS_RYUK_DISABLED=true ./mvnw \
   -Dapi.version="$(docker version --format '{{.Server.APIVersion}}')" \
-  test
+  verify
 ```
 
 ### Verification
 
-Last local verification on 2026-11-30 (macOS 26.5.2 arm64, Colima 0.10.3,
-Docker 29.10.1, Compose 5.8.1):
+Run the following from the repository root with the full Compose stack up,
+frontend dependencies installed, and Node 22.4+ available. Use a disposable
+database. The smoke test creates three new accounts per run, edits a new
+document and deletes it on success. It expects the default snapshot and
+checkpoint intervals, local ports 3000 and 8081–8083, and Kafka enabled.
 
-| Check | Result |
+```bash
+node frontend/scripts/cluster-smoke.mjs
+```
+
+| Local check | Result |
 | --- | --- |
-| `backend/./mvnw test` | 45 run, 0 failures, 0 errors, 3 skipped (Docker-gated suite) |
-| Docker-gated `CollaborationIntegrationTest` | 3 run, 0 failures, 0 errors, 0 skipped |
-| `frontend/npm test` | 8 passed |
-| `frontend/npm run build` | success (TypeScript + Vite) |
-| YAML validation (Compose, K8s, monitoring, workflows, `application.yml`) | pass |
-| Grafana dashboard JSON | pass |
-| Docker Compose stack (Colima, prebuilt-image override) | 10/10 services up; all 8 services with healthchecks healthy |
-| REST smoke tests | login, `/auth/me`, document list/search, versions, collaborators, system info, recovery, restore, delete |
-| STOMP smoke tests | join/init, presence, cursor, ack/broadcast, persistence, cross-instance fan-out, idempotent retry, concurrent OT convergence |
-| Prometheus / Grafana | all 3 backends scraped; `collab_*` metrics, outbox depth, and Kafka consumer lag queried; dashboard provisioned |
-| Redis outage drill | edit acknowledged and persisted with Redis stopped; local presence fell back; `collab_redis_up` returned to 1 after restart |
-| Kafka outage drill | edit committed with Kafka stopped; outbox backed up; recovery fell back to `DATABASE`; after restart the outbox drained and recovery used `KAFKA` |
-| `kubectl`/Kustomize, k6 | not run here (`kubectl` and `k6` not installed) |
+| Java 21, Maven verify on Colima | 47 passed, including 4 Testcontainers tests, 0 skipped |
+| Vitest and production build | 11 passed, TypeScript and Vite build succeeded |
+| Compose with prebuilt images | 10 services running, all 8 configured health checks healthy |
+| REST | Registration, login, refresh rotation, logout, document CRUD/search, roles, invites, collaborators |
+| Browser | Demo login, theme switching, meeting template, manual checkpoint, persistence across reload and live updates between two tabs without extra versions |
+| Realtime editing | Cross-node presence, selections, simultaneous inserts, idempotent retry, formatting conflicts, live restore and deletion |
+| Recovery | Manual and automatic checkpoints, snapshot at v50, Kafka replay, PostgreSQL fallback, repair of mismatched state including a same-version snapshot |
+| Monitoring | Prometheus scraped three backends, Grafana served the provisioned dashboard |
+| Local outage drills | Acknowledged and persisted edits with Redis or Kafka stopped separately. During the Kafka outage, replay used PostgreSQL and switched back after restart. |
+| Kustomize and strict kubeconform | 33 resources valid, 0 skipped. No cluster rollout. |
+| Local k6 smoke run | 5 realtime users, 1 REST user, 1 document, 1.2 s send interval, 3 s ramp, 15 s plateau. 215/215 edits acknowledged, p95 acknowledgement 64 ms, no reported HTTP or WebSocket errors. |
 
-The 3 Docker-gated tests are the end-to-end REST, concurrent-edit, and recovery
-tests in `backend/src/test/java/com/collab/integration/CollaborationIntegrationTest.java`.
-They run in CI and passed locally using the Colima command above. The plain
-`./mvnw test` invocation skips them when Testcontainers cannot auto-detect
-Docker.
+The load run used the same local Docker VM as the services. Results only
+describe that run. Larger scenarios below require separate measurement.
+The integration suite skips automatically if Testcontainers cannot find Docker.
+Check the skip count before relying on a green build.
 
 ## Load testing
 
@@ -330,7 +330,7 @@ k6 run -e BASE_URL=http://localhost:8080 -e USERS=500 -e DOCUMENTS=5 \
   loadtest/collab-load-test.js
 ```
 
-No results are committed. `loadtest/results/` is ignored except for its README.
+Raw k6 exports stay local. `loadtest/results/` is ignored except for its README.
 See [loadtest/README.md](loadtest/README.md) for metrics, thresholds, cleanup,
 and the result-recording format. Do not present a threshold as a benchmark: it
 is a pass/fail goal for the environment you test.
@@ -467,7 +467,7 @@ send `Authorization: Bearer ...` on the handshake). Subscribe to
 - The K8s images are placeholders (`ghcr.io/your-org/...`) and must be replaced.
 - The HPA can add backend pods outside `COLLAB_NODES`; they serve traffic but are
   not ring owners until the ConfigMap is updated.
-- Load-test results are not included; run the scenario against your own
+- For capacity planning, run the scenario against your own
   environment.
 
 ## Documentation

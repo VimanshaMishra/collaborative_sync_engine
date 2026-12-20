@@ -1,5 +1,6 @@
 package com.collab.redis;
 
+import com.collab.dto.operation.DocumentDeletedEvent;
 import com.collab.config.CollabProperties;
 import com.collab.dto.operation.DocumentOperationEvent;
 import com.collab.dto.realtime.AckMessage;
@@ -60,6 +61,11 @@ public class RealtimeRedisListener implements MessageListener {
         try {
             if (channel.equals(RedisChannels.DOCUMENT_EVENTS)) {
                 handleOperation(objectMapper.readValue(payload, DocumentOperationEvent.class));
+            } else if (channel.equals(RedisChannels.DELETIONS)) {
+                DocumentDeletedEvent deleted = objectMapper.readValue(payload, DocumentDeletedEvent.class);
+                if (!properties.nodeId().equals(deleted.originNode())) {
+                    messagingService.broadcastDocumentDeleted(deleted.documentId());
+                }
             } else if (channel.equals(RedisChannels.PRESENCE)) {
                 PresenceMessage presence = objectMapper.readValue(payload, PresenceMessage.class);
                 if (!properties.nodeId().equals(presence.originNode())) {

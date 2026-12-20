@@ -108,6 +108,10 @@ export function EditorPage() {
     const session = new CollaborativeSession({
       documentId,
       token,
+      reconnectToken: async () => {
+        await api.auth.me();
+        return getAccessToken();
+      },
       clientId,
       getQuill: () => quillRef.current,
       callbacks: {
@@ -403,7 +407,7 @@ export function EditorPage() {
         <div className="card overflow-visible p-0">
           <QuillEditor
             initialContent={doc.content}
-            readOnly={readOnly}
+            readOnly={readOnly || status !== 'connected'}
             onReady={handleQuillReady}
             onLocalChange={() => sessionRef.current?.onLocalChange()}
             onSelectionChange={(range) => {

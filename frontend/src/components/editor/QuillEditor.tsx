@@ -55,7 +55,7 @@ export function QuillEditor({
     const quill = new Quill(element, {
       theme: 'snow',
       placeholder: 'Start writing…',
-      modules: { toolbar: TOOLBAR },
+      modules: { toolbar: TOOLBAR, history: { userOnly: true } },
     });
     quill.setContents((initialContentRef.current.length > 0 ? initialContentRef.current : [{ insert: '\n' }]) as never, 'api');
     quill.enable(!readOnly);
@@ -78,7 +78,8 @@ export function QuillEditor({
       quill.off('selection-change', handleSelection);
       quillRef.current = null;
       onReadyRef.current(null);
-      element.remove();
+      // Quill inserts a sibling toolbar. Remove it on StrictMode remount too.
+      host.replaceChildren();
     };
     // The editor instance is intentionally created once per mount. Content is
     // updated through the collaborative session, not through React props.

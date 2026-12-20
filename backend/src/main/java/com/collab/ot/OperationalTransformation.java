@@ -35,7 +35,8 @@ public final class OperationalTransformation {
 
     /**
      * Transforms two concurrent operations that were both created against a
-     * document of {@code baseDocumentLength} characters.
+     * document of {@code baseDocumentLength} characters. A is the earlier
+     * accepted operation, B the later writer in server order.
      */
     public TransformResult transform(
             Delta a, Delta b, String aClientId, String bClientId, int baseDocumentLength) {
@@ -109,14 +110,12 @@ public final class OperationalTransformation {
             } else if (bOp.isDelete()) {
                 bPrime.add(Op.delete(consumed));
             } else {
-                // Both sides retain the same range. Merge their formatting so
-                // concurrent formatting converges instead of silently dropping
-                // one user's attributes. Conflicting values are resolved by
-                // client id, consistently on both sides.
-                java.util.Map<String, Object> merged =
-                        mergeRetainAttributes(aOp.attributes(), bOp.attributes(), aClientId, bClientId);
-                aPrime.add(Op.retain(consumed, merged));
-                bPrime.add(Op.retain(consumed, merged));
+                // B wins conflicts, including explicit null removals. Never copy
+                // earlier styles into B: a later rebase could resurrect them.
+                var earlier = new java.util.LinkedHashMap<>(aOp.attributes());
+                earlier.keySet().removeAll(bOp.attributes().keySet());
+                aPrime.add(Op.retain(consumed, earlier));
+                bPrime.add(Op.retain(consumed, bOp.attributes()));
             }
 
             aOffset += consumed;
@@ -152,32 +151,5 @@ public final class OperationalTransformation {
             return true;
         }
         return aClientId.compareTo(bClientId) <= 0;
-    }
-
-    /**
-     * Builds a single attribute map that both transformed operations can apply
-     * to the overlapping range. Non-conflicting keys from either side survive;
-     * conflicting keys are won by the lexicographically larger client id.
-     * Null values are retained because they mean "remove this attribute".
-     */
-    private java.util.Map<String, Object> mergeRetainAttributes(
-            java.util.Map<String, Object> aAttributes,
-            java.util.Map<String, Object> bAttributes,
-            String aClientId,
-            String bClientId) {
-        if (aAttributes.isEmpty() && bAttributes.isEmpty()) {
-            return java.util.Map.of();
-        }
-        boolean aWinsConflicts = aClientId == null
-                || (bClientId != null && aClientId.compareTo(bClientId) > 0);
-        java.util.Map<String, Object> merged = new java.util.LinkedHashMap<>(aAttributes);
-        bAttributes.forEach((key, value) -> {
-            if (!merged.containsKey(key)) {
-                merged.put(key, value);
-            } else if (!java.util.Objects.equals(merged.get(key), value) && !aWinsConflicts) {
-                merged.put(key, value);
-            }
-        });
-        return merged;
     }
 }

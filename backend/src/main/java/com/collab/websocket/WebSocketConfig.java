@@ -31,6 +31,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
+        // Process subscriptions before a subsequent join on the same socket.
+        registry.setPreserveReceiveOrder(true);
         registry.addEndpoint("/ws")
                 .setAllowedOriginPatterns(properties.cors().allowedOrigins().toArray(String[]::new))
                 .setHandshakeHandler(new JwtHandshakeHandler())

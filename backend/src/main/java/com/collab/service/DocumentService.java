@@ -1,5 +1,7 @@
 package com.collab.service;
 
+import com.collab.config.CollabProperties;
+import com.collab.dto.operation.DocumentDeletedEvent;
 import com.collab.dto.document.CollaboratorResponse;
 import com.collab.dto.document.CreateDocumentRequest;
 import com.collab.dto.document.DocumentResponse;
@@ -20,6 +22,7 @@ import com.collab.repository.DocumentPermissionRepository;
 import com.collab.repository.DocumentRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +40,8 @@ public class DocumentService {
     private final OperationService operationService;
     private final CheckpointService checkpointService;
     private final SnapshotService snapshotService;
+    private final ApplicationEventPublisher events;
+    private final CollabProperties properties;
     private final ObjectMapper objectMapper;
 
     public DocumentService(DocumentRepository documentRepository,
@@ -46,7 +51,11 @@ public class DocumentService {
                            OperationService operationService,
                            CheckpointService checkpointService,
                            SnapshotService snapshotService,
+                           ApplicationEventPublisher events,
+                           CollabProperties properties,
                            ObjectMapper objectMapper) {
+        this.events = events;
+        this.properties = properties;
         this.documentRepository = documentRepository;
         this.permissionRepository = permissionRepository;
         this.permissionService = permissionService;
@@ -148,6 +157,7 @@ public class DocumentService {
         Document document = documentRepository.findById(documentId)
                 .orElseThrow(() -> new NotFoundException("Document not found"));
         documentRepository.delete(document);
+        events.publishEvent(new DocumentDeletedEvent(documentId, properties.nodeId()));
         permissionService.evict(documentId);
     }
 

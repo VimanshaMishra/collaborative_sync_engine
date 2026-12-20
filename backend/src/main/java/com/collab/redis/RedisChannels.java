@@ -3,6 +3,7 @@ package com.collab.redis;
 /** Redis channel names used for cross-instance communication. */
 public final class RedisChannels {
 
+    public static final String DELETIONS = "collab:deletions";
     public static final String DOCUMENT_EVENTS = "collab:doc-events";
     public static final String PRESENCE = "collab:presence";
     public static final String CURSORS = "collab:cursors";

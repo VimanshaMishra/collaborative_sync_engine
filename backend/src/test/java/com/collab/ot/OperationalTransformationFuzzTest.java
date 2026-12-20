@@ -81,8 +81,8 @@ class OperationalTransformationFuzzTest {
                 // Both the incoming operation and accepted[version] were
                 // created against the document state at this version.
                 int baseDocumentLength = states.get(version).length();
-                transformed = ot.transform(transformed, accepted.get(version),
-                        "client-" + i, "client-" + version, baseDocumentLength).aPrime();
+                transformed = ot.transform(accepted.get(version), transformed,
+                        "client-" + version, "client-" + i, baseDocumentLength).bPrime();
             }
 
             assertThat(transformed.baseLength()).isEqualTo(current.length());

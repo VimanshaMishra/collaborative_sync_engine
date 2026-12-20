@@ -47,6 +47,7 @@ interface InFlightOperation {
 interface CollabOptions {
   documentId: string;
   token: string;
+  reconnectToken?: () => Promise<string | null>;
   clientId: string;
   getQuill: () => Quill | null;
   callbacks: CollabCallbacks;
@@ -70,6 +71,7 @@ const HEARTBEAT_MS = 10_000;
 export class CollaborativeSession {
   private readonly documentId: string;
   private readonly token: string;
+  private readonly reconnectToken?: CollabOptions['reconnectToken'];
   private readonly clientId: string;
   private readonly getQuill: () => Quill | null;
   private readonly callbacks: CollabCallbacks;
@@ -80,6 +82,7 @@ export class CollaborativeSession {
   private serverVersion = 0;
   private inflight: InFlightOperation | null = null;
   private joined = false;
+  private dirty = false;
   private disposed = false;
 
   private localTimer: ReturnType<typeof setTimeout> | null = null;
@@ -91,6 +94,7 @@ export class CollaborativeSession {
   constructor(options: CollabOptions) {
     this.documentId = options.documentId;
     this.token = options.token;
+    this.reconnectToken = options.reconnectToken;
     this.clientId = options.clientId;
     this.getQuill = options.getQuill;
     this.callbacks = options.callbacks;
@@ -101,7 +105,7 @@ export class CollaborativeSession {
       return;
     }
     const client = new Client({
-      brokerURL: this.brokerUrl(),
+      brokerURL: this.brokerUrl(this.token),
       connectHeaders: { Authorization: `Bearer ${this.token}` },
       reconnectDelay: 2_000,
       connectionTimeout: 10_000,
@@ -110,16 +114,28 @@ export class CollaborativeSession {
       debug: () => undefined,
     });
 
+    let firstAttempt = true;
+    client.beforeConnect = async () => {
+      if (!firstAttempt && this.reconnectToken) {
+        // An expired handshake cannot trigger the REST refresh interceptor.
+        const token = await this.reconnectToken().catch(() => null);
+        if (token) {
+          client.brokerURL = this.brokerUrl(token);
+          client.connectHeaders = { Authorization: `Bearer ${token}` };
+        }
+      }
+      firstAttempt = false;
+    };
     client.onConnect = () => {
       this.joined = false;
       this.inflight = null;
       this.subscribe();
       this.sendJoin();
-      this.callbacks.onStatus('connected');
       this.startHeartbeat();
     };
     client.onWebSocketClose = () => {
       this.stopHeartbeat();
+      this.subscriptions = [];
       this.joined = false;
       this.inflight = null;
       this.callbacks.onStatus(this.disposed ? 'disconnected' : 'reconnecting');
@@ -169,9 +185,9 @@ export class CollaborativeSession {
 
   /** Called by the editor for every user-originated text change. */
   onLocalChange(): void {
-    if (!this.joined || this.inflight) {
-      return;
-    }
+    if (!this.joined) return;
+    this.dirty = true;
+    if (this.inflight) return;
     if (this.localTimer) {
       clearTimeout(this.localTimer);
     }
@@ -213,6 +229,8 @@ export class CollaborativeSession {
       return;
     }
     this.lastResyncAt = now;
+    this.joined = false;
+    this.callbacks.onStatus('connecting');
     this.inflight = null;
     this.callbacks.onError({
       type: 'error',
@@ -283,10 +301,12 @@ export class CollaborativeSession {
     if (!init || init.documentId !== this.documentId) {
       return;
     }
+    this.dirty = false;
     this.serverDoc = normalizeDocument(init.content);
     this.serverVersion = init.version;
     this.inflight = null;
     this.joined = true;
+    this.callbacks.onStatus('connected');
 
     const quill = this.getQuill();
     if (quill) {
@@ -314,6 +334,7 @@ export class CollaborativeSession {
     const error = parse<ErrorMessage>(message.body);
     if (error) {
       this.callbacks.onError(error);
+      if (this.inflight && error.code !== 'RESYNC_REQUIRED') this.requestResync();
     }
   }
 
@@ -322,6 +343,7 @@ export class CollaborativeSession {
     if (!resync || resync.documentId !== this.documentId) {
       return;
     }
+    this.dirty = false;
     this.serverDoc = normalizeDocument(resync.content);
     this.serverVersion = resync.version;
     this.inflight = null;
@@ -338,7 +360,7 @@ export class CollaborativeSession {
   }
 
   private onOperation(event: OperationBroadcast): void {
-    if (event.documentId !== this.documentId) {
+    if (!this.joined || event.documentId !== this.documentId || event.version <= this.serverVersion) {
       return;
     }
 
@@ -368,20 +390,26 @@ export class CollaborativeSession {
     }
 
     try {
+      // Rebase the incoming edit through BOTH layers of local changes:
+      // the sent operation and any typing still buffered by the editor.
+      let remote = event.delta;
+      let expected = this.serverDoc;
       if (this.inflight) {
-        const base = docLength(this.serverDoc);
-        const rebased = transform(
-          this.inflight.delta,
-          event.delta,
-          this.clientId,
-          event.clientId,
-          base,
-        );
-        this.inflight.delta = rebased.aPrime;
-        this.applyToEditor(rebased.bPrime);
-      } else {
-        this.applyToEditor(event.delta);
+        expected = applyChange(this.serverDoc, this.inflight.delta);
+        const pair = transform(remote, this.inflight.delta, event.clientId,
+          this.clientId, docLength(this.serverDoc));
+        this.inflight.delta = pair.bPrime;
+        remote = pair.aPrime;
       }
+      const quill = this.getQuill();
+      if (quill && this.dirty) {
+        const buffered = diffDocs(expected, normalizeDocument(quill.getContents().ops as Delta));
+        if (!isNoOp(buffered)) {
+          remote = transform(remote, buffered, event.clientId, this.clientId,
+            docLength(expected)).aPrime;
+        }
+      }
+      this.applyToEditor(remote);
     } catch {
       this.requestResync();
       return;
@@ -411,13 +439,14 @@ export class CollaborativeSession {
   }
 
   private flushLocalChanges(): void {
-    if (!this.joined || this.inflight || !this.client?.connected) {
+    if (!this.dirty || !this.joined || this.inflight || !this.client?.connected) {
       return;
     }
     const quill = this.getQuill();
     if (!quill) {
       return;
     }
+    this.dirty = false;
     const current = quill.getContents().ops as Delta;
     let change: Delta;
     try {
@@ -444,6 +473,7 @@ export class CollaborativeSession {
       });
     } catch {
       this.inflight = null;
+      this.requestResync();
     }
   }
 
@@ -456,11 +486,7 @@ export class CollaborativeSession {
     if (trimmed.length === 0) {
       return;
     }
-    try {
-      quill.updateContents(trimmed as never, 'api');
-    } catch {
-      this.requestResync();
-    }
+    quill.updateContents(trimmed as never, 'api');
   }
 
   private startHeartbeat(): void {
@@ -499,12 +525,12 @@ export class CollaborativeSession {
     }
   }
 
-  private brokerUrl(): string {
+  private brokerUrl(token: string): string {
     const explicit = import.meta.env.VITE_WS_URL as string | undefined;
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const base = explicit ?? `${protocol}//${window.location.host}/ws`;
     const separator = base.includes('?') ? '&' : '?';
-    return `${base}${separator}token=${encodeURIComponent(this.token)}`;
+    return `${base}${separator}token=${encodeURIComponent(token)}`;
   }
 }
 

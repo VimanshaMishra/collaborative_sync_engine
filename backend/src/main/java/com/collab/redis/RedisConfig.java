@@ -28,6 +28,7 @@ public class RedisConfig {
         container.addMessageListener(listener, new ChannelTopic(RedisChannels.ROUTE_ERRORS));
         container.addMessageListener(listener,
                 new ChannelTopic(RedisChannels.routeChannel(properties.nodeId())));
+        container.addMessageListener(listener, new ChannelTopic(RedisChannels.DELETIONS));
         container.setRecoveryInterval(5_000L);
         container.setErrorHandler(throwable ->
                 log.warn("Redis listener error: {}", throwable.getMessage()));

@@ -146,4 +146,17 @@ class OperationalTransformationTest {
         assertThat(result.aPrime().baseLength()).isEqualTo(b.apply(base).length());
         assertThat(result.bPrime().baseLength()).isEqualTo(a.apply(base).length());
     }
+
+    @Test
+    void laterWriterWinsEvenWithSmallerIdAndDoesNotReviveRemovedStyles() {
+        Delta first = Delta.of(Op.retain(1, Map.of("bold", true, "color", "red")));
+        Delta last = Delta.of(Op.retain(1, Map.of("color", "blue")));
+        Delta clear = Delta.of(Op.retain(1, java.util.Collections.singletonMap("bold", null)));
+        Delta rebased = ot.transform(first, last, "z", "a").bPrime();
+        Delta finalEdit = ot.transform(clear, rebased, "y", "a").bPrime();
+        var base = RichTextDocument.fromPlainText("x");
+        var result = finalEdit.apply(clear.apply(first.apply(base)));
+        assertThat(result.segments().getFirst().attributes()).containsOnlyKeys("color")
+                .containsEntry("color", "blue");
+    }
 }

@@ -1,5 +1,6 @@
 package com.collab.websocket;
 
+import com.collab.dto.operation.DocumentDeletedEvent;
 import com.collab.config.CollabProperties;
 import com.collab.dto.operation.DocumentOperationEvent;
 import com.collab.dto.operation.OperationAcceptedEvent;
@@ -57,5 +58,11 @@ public class OperationBroadcastListener {
             log.warn("Operation {} committed but could not be published to other nodes",
                     accepted.operationId());
         }
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onDocumentDeleted(DocumentDeletedEvent event) {
+        messagingService.broadcastDocumentDeleted(event.documentId());
+        redisPublisher.publish(RedisChannels.DELETIONS, event);
     }
 }

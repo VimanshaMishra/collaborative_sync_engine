@@ -9,9 +9,8 @@ interface CursorOverlayProps {
 }
 
 /**
- * Renders remote carets and selection highlights directly inside the Quill
- * scrolling element. Quill's `getBounds` coordinates are relative to that
- * element, so carets scroll naturally with the content.
+ * Quill measures bounds relative to its container. Its editable root is
+ * observed for text changes, so decorations must be siblings of the root.
  */
 export function CursorOverlay({ quill, cursors, selfSessionId }: CursorOverlayProps) {
   useEffect(() => {
@@ -19,12 +18,10 @@ export function CursorOverlay({ quill, cursors, selfSessionId }: CursorOverlayPr
       return;
     }
     const root = quill.root;
-    if (window.getComputedStyle(root).position === 'static') {
-      root.style.position = 'relative';
-    }
-
-    const overlay = document.createElement('div');
-    overlay.className = 'caret-overlay';
+    const visible = cursors.filter((cursor) => cursor.sessionId !== selfSessionId);
+    if (!visible.length) return;
+    const overlay = quill.addContainer('caret-overlay');
+    overlay.setAttribute('aria-hidden', 'true');
     overlay.style.position = 'absolute';
     overlay.style.top = '0';
     overlay.style.left = '0';
@@ -32,9 +29,6 @@ export function CursorOverlay({ quill, cursors, selfSessionId }: CursorOverlayPr
     overlay.style.height = '0';
     overlay.style.pointerEvents = 'none';
     overlay.style.zIndex = '5';
-    root.appendChild(overlay);
-
-    const visible = cursors.filter((cursor) => cursor.sessionId !== selfSessionId);
 
     const render = () => {
       overlay.innerHTML = '';
